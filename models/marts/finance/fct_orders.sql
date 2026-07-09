@@ -1,10 +1,30 @@
-SELECT 
-o.order_id,
-o.customer_id,
-sum(case when p.status = 'success' then p.amount end) as total_amount
-FROM {{ ref('stg_jaffle_shop__orders') }} AS o
-LEFT JOIN {{ ref('stg_stripe__payments') }} AS p
-    ON o.order_id=p.order_id
-group by
-    o.order_id,
-    o.customer_id
+with orders as  (
+    select * from {{ ref ('stg_jaffle_shop__orders' )}}
+),
+
+payments as (
+    select * from {{ ref ('stg_stripe__payments') }}
+),
+
+order_payments as (
+    select
+        order_id,
+        sum (case when payment_status = 'success' then payment_amount end) as amount
+
+    from payments
+    group by 1
+),
+
+ final as (
+
+    select
+        orders.order_id,
+        orders.customer_id,
+        orders.order_date,
+        coalesce (order_payments.amount, 0) as amount
+
+    from orders
+    left join order_payments using (order_id)
+)
+
+select * from final
